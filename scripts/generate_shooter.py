@@ -58,11 +58,11 @@ def generate_svg(weeks):
 
     # พิกัดโคมไฟยอดประภาคาร (จุดหมุนลำแสง)
     lh_x = 58
-    lh_y = 95
+    lh_y = 85
 
     total_duration = 10.0  # 1 รอบกวาดขึ้น-ลง ใช้เวลา 10 วินาที
-    angle_min = -18.0      # มุมกวาดขึ้นด้านบน (องศา)
-    angle_max = 18.0       # มุมกวาดลงด้านล่าง (องศา)
+    angle_min = -14.0      # มุมกวาดขึ้นแถวบนสุดของตาราง
+    angle_max = 12.0       # มุมกวาดลงมาแตะผิวน้ำทะเล
 
     static_rects = []
     glow_rects = []
@@ -79,7 +79,7 @@ def generate_svg(weeks):
 
             # พื้นตารางมืดๆ ตอนแสงยังไม่ส่องผ่าน
             static_rects.append(
-                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{color}" opacity="0.18"/>'
+                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{color}" opacity="0.22"/>'
             )
 
             # คำนวณมุมจากยอดประภาคารไปยังกล่อง Commit นั้นๆ
@@ -126,7 +126,7 @@ def generate_svg(weeks):
 
     /* กล่อง Commit เรืองแสงสว่างวาบตอนลำแสงกวาดผ่าน */
     @keyframes glowCommit {{
-      0%, 12%   {{ opacity: 1; filter: brightness(1.35); }}
+      0%, 12%   {{ opacity: 1; filter: brightness(1.6); }}
       28%, 100% {{ opacity: 0; }}
     }}
 
@@ -146,11 +146,13 @@ def generate_svg(weeks):
       50%      {{ transform: translateX(22px); opacity: 0.85; }}
     }}
 
-    /* ระลอกคลื่นสะท้อนแสงกระพริบ */
-    @keyframes seaShimmer {{
-      0%, 30%   {{ opacity: 0.08; transform: translateX(0px); }}
-      48%, 55%  {{ opacity: 0.95; transform: translateX(10px); }} /* จังหวะลำแสงก้มต่ำสุด */
-      72%, 100% {{ opacity: 0.08; transform: translateX(0px); }}
+    /* แสงสะท้อนวิ่งและสว่างขึ้นตามจังหวะที่ลำแสงกวาดลงมาแตะผิวน้ำ */
+    @keyframes seaReflect {{
+      0%, 22%   {{ opacity: 0; transform: translateX(-60px) scaleX(0.6); }}
+      40%       {{ opacity: 0.7; transform: translateX(0px) scaleX(1.0); }}
+      50%       {{ opacity: 0.95; transform: translateX(120px) scaleX(1.4); }}
+      60%       {{ opacity: 0.65; transform: translateX(20px) scaleX(1.0); }}
+      78%, 100% {{ opacity: 0; transform: translateX(-60px) scaleX(0.6); }}
     }}
 
     .beam {{
@@ -167,8 +169,11 @@ def generate_svg(weeks):
     .star-b {{ animation: starTwinkle 4.8s ease-in-out infinite 1.2s; }}
     .wave-a {{ animation: waveShiftA 6s ease-in-out infinite; }}
     .wave-b {{ animation: waveShiftB 8s ease-in-out infinite; }}
-    .shimmer-1 {{ animation: seaShimmer 3.8s ease-in-out infinite; }}
-    .shimmer-2 {{ animation: seaShimmer 4.6s ease-in-out infinite 1.2s; }}
+
+    .sea-reflect {{
+      transform-origin: 260px 168px;
+      animation: seaReflect {total_duration}s ease-in-out infinite;
+    }}
   </style>
 
   <!-- พื้นหลังท้องฟ้ากลางคืน -->
@@ -219,13 +224,14 @@ def generate_svg(weeks):
     <rect x="710" y="173" width="58" height="2"/>
   </g>
 
-  <!-- แสงสะท้อนบนผิวน้ำ -->
-  <g fill="#ffe066">
-    <rect x="115" y="161" width="26" height="2" class="shimmer-1"/>
-    <rect x="155" y="167" width="18" height="2" class="shimmer-2"/>
-    <rect x="128" y="175" width="32" height="2" class="shimmer-1"/>
-    <rect x="175" y="182" width="22" height="2" class="shimmer-2"/>
-    <rect x="235" y="169" width="14" height="2" class="shimmer-1"/>
+  <!-- แสงสะท้อนบนผิวน้ำ (ขยับกว้างตามจุดที่ลำแสงตกกระทบ) -->
+  <g class="sea-reflect" fill="#ffe066">
+    <rect x="140" y="159" width="68" height="2" opacity="0.85"/>
+    <rect x="195" y="164" width="90" height="2" opacity="0.7"/>
+    <rect x="260" y="169" width="76" height="2" opacity="0.6"/>
+    <rect x="170" y="175" width="54" height="2" opacity="0.5"/>
+    <rect x="310" y="179" width="64" height="2" opacity="0.45"/>
+    <rect x="240" y="185" width="48" height="2" opacity="0.35"/>
   </g>
 
   <!-- โขดหินและประภาคาร Pixel Art (ริมซ้าย) -->
@@ -235,24 +241,24 @@ def generate_svg(weeks):
     <rect x="28" y="144" width="34" height="3" fill="#182032"/>
 
     <!-- หอประภาคาร -->
-    <rect x="46" y="102" width="24" height="42" fill="#1c2333"/>
-    <rect x="49" y="102" width="18" height="42" fill="#283147"/>
+    <rect x="46" y="92" width="24" height="52" fill="#1c2333"/>
+    <rect x="49" y="92" width="18" height="52" fill="#283147"/>
     <!-- แถบเข้มสไตล์ประภาคาร -->
-    <rect x="48" y="114" width="20" height="8" fill="#161b29"/>
-    <rect x="48" y="130" width="20" height="8" fill="#161b29"/>
+    <rect x="48" y="106" width="20" height="8" fill="#161b29"/>
+    <rect x="48" y="124" width="20" height="8" fill="#161b29"/>
     <!-- ช่องหน้าต่างเล็ก -->
-    <rect x="56" y="122" width="4" height="6" fill="#0b0d14"/>
+    <rect x="56" y="115" width="4" height="6" fill="#0b0d14"/>
 
     <!-- ระเบียงและโคมไฟ -->
-    <rect x="43" y="99" width="30" height="3" fill="#121622"/>
-    <rect x="49" y="88" width="18" height="11" fill="#121622"/>
+    <rect x="43" y="89" width="30" height="3" fill="#121622"/>
+    <rect x="49" y="78" width="18" height="11" fill="#121622"/>
     <!-- แสงฟุ้งรอบโคมไฟ -->
     <circle cx="{lh_x}" cy="{lh_y}" r="18" fill="url(#lampGlow)"/>
     <!-- แกนไฟ -->
-    <rect x="53" y="90" width="10" height="8" fill="#fff3bf"/>
+    <rect x="53" y="80" width="10" height="8" fill="#fff3bf"/>
     <!-- โดมยอดประภาคาร -->
-    <polygon points="48,88 58,76 68,88" fill="#121622"/>
-    <rect x="57" y="71" width="2" height="5" fill="#5b6782"/>
+    <polygon points="48,78 58,66 68,78" fill="#121622"/>
+    <rect x="57" y="61" width="2" height="5" fill="#5b6782"/>
   </g>
 </svg>
 """
