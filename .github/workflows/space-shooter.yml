@@ -1,0 +1,30 @@
+name: Space Shooter
+
+on:
+  schedule:
+    # รันอัตโนมัติทุกวันเวลา 00:00 UTC (07:00 น. เวลาไทย)
+    - cron: "0 0 * * *"
+  workflow_dispatch: # เอาไว้กดรันเองได้ทันที
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Generate Space Shooter SVG
+        uses: czl9707/github-contribution-grid-snake@main # หรือใช้ Action สายยานอวกาศ เช่น Platane/snk / space-shooter
+        # ตัวอย่างด้านล่างนี้เป็นโครงสร้างมาตรฐานสำหรับส่งออกไฟล์ไปยัง branch "output"
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            dist/space-shooter.svg?palette=github-dark
+
+      - name: Push to output branch
+        uses: crazy-max/ghaction-github-pages@v3.1.0
+        with:
+          target_branch: output
+          build_dir: dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
