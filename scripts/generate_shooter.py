@@ -1,12 +1,13 @@
 import os
 import json
+import math
 import urllib.request
 
 USERNAME = os.environ.get("GH_USERNAME", "HighTower-s")
 TOKEN = os.environ.get("GITHUB_TOKEN")
 
 COLORS = {
-    "NONE": "#11151c",
+    "NONE": "#161b22",
     "FIRST_QUARTILE": "#0e4429",
     "SECOND_QUARTILE": "#006d32",
     "THIRD_QUARTILE": "#26a641",
@@ -45,18 +46,23 @@ def fetch_contributions(username, token):
         data = json.loads(resp.read().decode("utf-8"))
     return data["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
 
-def generate_lighthouse_svg(weeks):
-    cell = 10
+def generate_svg(weeks):
+    cell = 11
     gap = 3
     step = cell + gap
-    start_x = 100  # เผื่อพื้นที่ด้านซ้ายให้ประภาคาร
-    start_y = 20
+    start_x = 120  # เว้นพื้นที่ริมซ้ายไว้ให้ประภาคาร
+    start_y = 32
     num_weeks = len(weeks)
-    width = start_x + num_weeks * step + 20
-    height = 190
+    width = start_x + num_weeks * step + 24
+    height = 195
 
-    # ประภาคารตั้งอยู่ที่พิกัด (40, 150)
-    lh_x, lh_y = 42, 135
+    # พิกัดโคมไฟยอดประภาคาร (จุดหมุนลำแสง)
+    lh_x = 58
+    lh_y = 95
+
+    total_duration = 10.0  # 1 รอบกวาดขึ้น-ลง ใช้เวลา 10 วินาที
+    angle_min = -18.0      # มุมกวาดขึ้นด้านบน (องศา)
+    angle_max = 18.0       # มุมกวาดลงด้านล่าง (องศา)
 
     static_rects = []
     glow_rects = []
@@ -65,123 +71,147 @@ def generate_lighthouse_svg(weeks):
         for d_idx, day in enumerate(week["contributionDays"]):
             x = start_x + w_idx * step
             y = start_y + d_idx * step
+            cx = x + cell / 2
+            cy = y + cell / 2
             level = day["contributionLevel"]
-            color = COLORS.get(level, "#11151c")
+            color = COLORS.get(level, "#161b22")
             count = day["contributionCount"]
 
-            # กล่อง commit ปกติ
+            # พื้นตารางมืดๆ ตอนแสงยังไม่ส่องผ่าน
             static_rects.append(
-                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="1.5" fill="{color}" opacity="0.4"/>'
+                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{color}" opacity="0.18"/>'
             )
-            # กล่องที่จะสว่างวาบเมื่อแสงส่องผ่าน (หน่วงเวลาตามตำแหน่ง X)
+
+            # คำนวณมุมจากยอดประภาคารไปยังกล่อง Commit นั้นๆ
             if count > 0:
-                delay = round((x - start_x) / (width - start_x) * 4.5, 2)
+                deg = math.degrees(math.atan2(cy - lh_y, cx - lh_x))
+                # เทียบตำแหน่งมุมของกล่องให้ตรงกับจังหวะที่ลำแสงกวาดผ่าน
+                ratio = (deg - angle_min) / (angle_max - angle_min)
+                ratio = max(0.0, min(1.0, ratio))
+                # หน่วงเวลาให้สว่างตรงกับจังหวะกวาด (0 -> 50% คือขาลง)
+                delay = round(ratio * (total_duration / 2.0), 2)
+
                 glow_rects.append(
-                    f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="1.5" fill="{color}" '
-                    f'class="lit-commit" style="animation-delay: {delay}s;"/>'
+                    f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{color}" '
+                    f'class="lit-box" style="animation-delay: -{total_duration - delay:.2f}s;"/>'
                 )
 
     svg = f"""<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="beamGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#fff6cc" stop-opacity="0.9"/>
-      <stop offset="25%" stop-color="#ffea88" stop-opacity="0.6"/>
-      <stop offset="60%" stop-color="#ffea88" stop-opacity="0.2"/>
-      <stop offset="100%" stop-color="#ffea88" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#fff8cc" stop-opacity="0.75"/>
+      <stop offset="20%" stop-color="#ffe57f" stop-opacity="0.38"/>
+      <stop offset="65%" stop-color="#ffd54f" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="seaGlow" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0d1117" stop-opacity="1"/>
-      <stop offset="100%" stop-color="#090d16" stop-opacity="1"/>
+
+    <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff9db" stop-opacity="1"/>
+      <stop offset="50%" stop-color="#ffe066" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffe066" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#05070e"/>
     </linearGradient>
   </defs>
 
   <style>
-    .bg {{ fill: #070913; }}
-    
-    /* ลำแสงส่ายซ้าย-ขวาอย่างนุ่มนวล (6 วินาทีต่อรอบ) */
+    .bg {{ fill: #070912; }}
+
+    /* ลำแสงประภาคารหมุนกวาดขึ้น-ลง */
     @keyframes sweep {{
-      0%, 100% {{ transform: rotate(-35deg); }}
-      50%      {{ transform: rotate(15deg); }}
-    }}
-    
-    /* กล่อง Commit สว่างขึ้นตอนแสงกวาดผ่าน */
-    @keyframes glowUp {{
-      0%, 100% {{ opacity: 0.2; filter: brightness(0.6); }}
-      40%, 60% {{ opacity: 1.0; filter: brightness(1.4); }}
+      0%, 100% {{ transform: rotate({angle_min}deg); }}
+      50%      {{ transform: rotate({angle_max}deg); }}
     }}
 
-    /* แสงไฟกระพริบที่ยอดประภาคาร */
-    @keyframes beaconFlash {{
-      0%, 100% {{ opacity: 0.8; }}
-      50%      {{ opacity: 1; }}
+    /* กล่อง Commit เรืองแสงสว่างวาบตอนลำแสงกวาดผ่าน */
+    @keyframes glowCommit {{
+      0%, 12%  {{ opacity: 1; filter: brightness(1.35); }}
+      28%, 100% {{ opacity: 0; }}
     }}
 
-    .beam-rotate {{
+    @keyframes starTwinkle {{
+      0%, 100% {{ opacity: 0.25; }}
+      50%      {{ opacity: 0.9; }}
+    }}
+
+    .beam {{
       transform-origin: {lh_x}px {lh_y}px;
-      animation: sweep 9s ease-in-out infinite;
+      animation: sweep {total_duration}s ease-in-out infinite;
     }}
 
-    .lit-commit {{
-      animation: glowUp 9s ease-in-out infinite;
+    .lit-box {{
+      opacity: 0;
+      animation: glowCommit {total_duration / 2.0}s linear infinite;
     }}
 
-    .beacon {{
-      animation: beaconFlash 1.5s infinite alternate;
-    }}
+    .star-a {{ animation: starTwinkle 3.2s ease-in-out infinite; }}
+    .star-b {{ animation: starTwinkle 4.8s ease-in-out infinite 1.2s; }}
   </style>
 
+  <!-- พื้นหลังท้องฟ้ากลางคืน -->
   <rect width="{width}" height="{height}" rx="8" class="bg"/>
 
-  <!-- ดาวบนท้องฟ้า -->
-  <g fill="#ffffff" opacity="0.7">
-    <rect x="30" y="15" width="2" height="2"/>
-    <rect x="80" y="45" width="1" height="1"/>
-    <rect x="150" y="12" width="2" height="2"/>
-    <rect x="230" y="55" width="1" height="1"/>
-    <rect x="340" y="18" width="2" height="2"/>
-    <rect x="420" y="40" width="1" height="1"/>
-    <rect x="530" y="14" width="2" height="2"/>
-    <rect x="610" y="35" width="1" height="1"/>
-    <rect x="720" y="50" width="2" height="2"/>
+  <!-- ดาวพิกเซล -->
+  <g fill="#d8e2ff">
+    <rect x="24" y="20" width="2" height="2" class="star-a"/>
+    <rect x="85" y="14" width="2" height="2" class="star-b"/>
+    <rect x="190" y="16" width="2" height="2" class="star-a"/>
+    <rect x="340" y="12" width="2" height="2" class="star-b"/>
+    <rect x="520" y="18" width="2" height="2" class="star-a"/>
+    <rect x="680" y="14" width="2" height="2" class="star-b"/>
+    <rect x="800" y="20" width="2" height="2" class="star-a"/>
   </g>
 
-  <!-- ทะเลด้านล่าง -->
-  <rect x="0" y="155" width="{width}" height="35" fill="url(#seaGlow)"/>
-  <path d="M 0 155 Q 50 153 100 155 T 200 155 T 300 155 T 400 155 T 500 155 T 600 155 T 700 155 T {width} 155" stroke="#1f293d" stroke-width="1.5" fill="none"/>
+  <!-- ตาราง Commit (ฐานมืด) -->
+  <g>{"".join(static_rects)}</g>
 
-  <!-- ตาราง Commit -->
+  <!-- กล่อง Commit ที่เรืองแสงตามลำแสง -->
+  <g>{"".join(glow_rects)}</g>
+
+  <!-- ลำแสงกวาดผ่านตาราง -->
+  <g class="beam">
+    <polygon points="{lh_x},{lh_y - 3} {width + 40},{lh_y - 72} {width + 40},{lh_y + 72} {lh_x},{lh_y + 3}" fill="url(#beamGrad)"/>
+  </g>
+
+  <!-- ผิวน้ำทะเลด้านล่าง -->
+  <rect x="0" y="158" width="{width}" height="37" fill="url(#seaGrad)"/>
+  <g fill="#1c2742" opacity="0.6">
+    <rect x="110" y="165" width="38" height="2"/>
+    <rect x="195" y="172" width="52" height="2"/>
+    <rect x="310" y="167" width="44" height="2"/>
+    <rect x="440" y="176" width="60" height="2"/>
+    <rect x="580" y="168" width="48" height="2"/>
+    <rect x="700" y="174" width="55" height="2"/>
+  </g>
+
+  <!-- โขดหินและประภาคาร Pixel Art (ริมซ้าย) -->
   <g>
-    {"".join(static_rects)}
-  </g>
-  <g>
-    {"".join(glow_rects)}
-  </g>
+    <!-- โขดหินมืด -->
+    <polygon points="0,195 0,152 28,144 62,140 88,154 106,195" fill="#0b0d14"/>
+    <rect x="28" y="144" width="34" height="3" fill="#182032"/>
 
-  <!-- ลำแสงประภาคาร -->
-  <g class="beam-rotate">
-    <polygon points="{lh_x},{lh_y} {width + 200},{lh_y - 110} {width + 200},{lh_y + 10}" fill="url(#beamGrad)"/>
-  </g>
-
-  <!-- โขดหิน & ประภาคาร Pixel Art -->
-  <g>
-    <!-- หินฐาน -->
-    <path d="M 10 190 L 25 150 L 55 145 L 75 160 L 85 190 Z" fill="#0d1117"/>
-    <path d="M 15 155 L 35 148 L 50 148 L 65 155" stroke="#1f293d" stroke-width="1.5"/>
-
-    <!-- ตัวประภาคาร -->
-    <rect x="{lh_x - 7}" y="{lh_y}" width="14" height="42" fill="#1b2234"/>
-    <rect x="{lh_x - 6}" y="{lh_y}" width="12" height="42" fill="#2d3748"/>
-    <rect x="{lh_x - 2}" y="{lh_y + 8}" width="4" height="8" fill="#11151c"/>
-    <rect x="{lh_x - 2}" y="{lh_y + 24}" width="4" height="8" fill="#11151c"/>
+    <!-- หอประภาคาร -->
+    <rect x="46" y="102" width="24" height="42" fill="#1c2333"/>
+    <rect x="49" y="102" width="18" height="42" fill="#283147"/>
+    <!-- แถบแดง/เข้มสไตล์ประภาคาร -->
+    <rect x="48" y="114" width="20" height="8" fill="#161b29"/>
+    <rect x="48" y="130" width="20" height="8" fill="#161b29"/>
+    <!-- ช่องหน้าต่างเล็ก -->
+    <rect x="56" y="122" width="4" height="6" fill="#0b0d14"/>
 
     <!-- ระเบียงและโคมไฟ -->
-    <rect x="{lh_x - 9}" y="{lh_y - 3}" width="18" height="3" fill="#1a202c"/>
-    <rect x="{lh_x - 6}" y="{lh_y - 12}" width="12" height="9" fill="#1a202c"/>
-    <!-- ห้องกระจกไฟ -->
-    <rect x="{lh_x - 4}" y="{lh_y - 11}" width="8" height="8" fill="#ffea79" class="beacon"/>
-    <!-- ยอดโดม -->
-    <path d="M {lh_x - 6} {lh_y - 12} L {lh_x} {lh_y - 20} L {lh_x + 6} {lh_y - 12} Z" fill="#1a202c"/>
-    <rect x="{lh_x - 1}" y="{lh_y - 24}" width="2" height="4" fill="#718096"/>
+    <rect x="43" y="99" width="30" height="3" fill="#121622"/>
+    <rect x="49" y="88" width="18" height="11" fill="#121622"/>
+    <!-- แสงฟุ้งรอบโคมไฟ -->
+    <circle cx="{lh_x}" cy="{lh_y}" r="18" fill="url(#lampGlow)"/>
+    <!-- แกนไฟ -->
+    <rect x="53" y="90" width="10" height="8" fill="#fff3bf"/>
+    <!-- โดมยอดประภาคาร -->
+    <polygon points="48,88 58,76 68,88" fill="#121622"/>
+    <rect x="57" y="71" width="2" height="5" fill="#5b6782"/>
   </g>
 </svg>
 """
@@ -191,8 +221,8 @@ if __name__ == "__main__":
     if not TOKEN:
         raise ValueError("Missing GITHUB_TOKEN environment variable")
     weeks = fetch_contributions(USERNAME, TOKEN)
-    svg_content = generate_lighthouse_svg(weeks)
+    svg_content = generate_svg(weeks)
     os.makedirs("dist", exist_ok=True)
     with open("dist/contribution-shooter.svg", "w", encoding="utf-8") as f:
         f.write(svg_content)
-    print("Generated lighthouse grid SVG successfully.")
+    print("Generated lighthouse SVG successfully.")
