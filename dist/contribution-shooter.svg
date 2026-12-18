@@ -52,8 +52,9 @@
 
     /* ระลอกคลื่นสะท้อนแสงกระพริบ */
     @keyframes seaShimmer {
-      0%, 100% { opacity: 0.25; transform: translateX(0px); }
-      50%      { opacity: 0.9; transform: translateX(8px); }
+      0%, 30%   { opacity: 0.08; transform: translateX(0px); }
+      48%, 55%  { opacity: 0.95; transform: translateX(10px); } /* จังหวะลำแสงก้มต่ำสุด */
+      72%, 100% { opacity: 0.08; transform: translateX(0px); }
     }
 
     .beam {
