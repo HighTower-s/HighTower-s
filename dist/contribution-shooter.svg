@@ -30,13 +30,30 @@
 
     /* กล่อง Commit เรืองแสงสว่างวาบตอนลำแสงกวาดผ่าน */
     @keyframes glowCommit {
-      0%, 12%  { opacity: 1; filter: brightness(1.35); }
+      0%, 12%   { opacity: 1; filter: brightness(1.35); }
       28%, 100% { opacity: 0; }
     }
 
     @keyframes starTwinkle {
       0%, 100% { opacity: 0.25; }
       50%      { opacity: 0.9; }
+    }
+
+    /* คลื่นทะเลเลื่อนซ้าย-ขวาเบาๆ */
+    @keyframes waveShiftA {
+      0%, 100% { transform: translateX(0px); }
+      50%      { transform: translateX(-18px); }
+    }
+
+    @keyframes waveShiftB {
+      0%, 100% { transform: translateX(0px); opacity: 0.45; }
+      50%      { transform: translateX(22px); opacity: 0.85; }
+    }
+
+    /* ระลอกคลื่นสะท้อนแสงกระพริบ */
+    @keyframes seaShimmer {
+      0%, 100% { opacity: 0.25; transform: translateX(0px); }
+      50%      { opacity: 0.9; transform: translateX(8px); }
     }
 
     .beam {
@@ -51,6 +68,10 @@
 
     .star-a { animation: starTwinkle 3.2s ease-in-out infinite; }
     .star-b { animation: starTwinkle 4.8s ease-in-out infinite 1.2s; }
+    .wave-a { animation: waveShiftA 6s ease-in-out infinite; }
+    .wave-b { animation: waveShiftB 8s ease-in-out infinite; }
+    .shimmer-1 { animation: seaShimmer 3.8s ease-in-out infinite; }
+    .shimmer-2 { animation: seaShimmer 4.6s ease-in-out infinite 1.2s; }
   </style>
 
   <!-- พื้นหลังท้องฟ้ากลางคืน -->
@@ -78,15 +99,36 @@
     <polygon points="58,92 926,23 926,167 58,98" fill="url(#beamGrad)"/>
   </g>
 
-  <!-- ผิวน้ำทะเลด้านล่าง -->
+  <!-- ผิวน้ำทะเลด้านล่าง (ขยับได้) -->
   <rect x="0" y="158" width="886" height="37" fill="url(#seaGrad)"/>
-  <g fill="#1c2742" opacity="0.6">
-    <rect x="110" y="165" width="38" height="2"/>
-    <rect x="195" y="172" width="52" height="2"/>
-    <rect x="310" y="167" width="44" height="2"/>
-    <rect x="440" y="176" width="60" height="2"/>
-    <rect x="580" y="168" width="48" height="2"/>
-    <rect x="700" y="174" width="55" height="2"/>
+
+  <!-- แนวคลื่นชั้นที่ 1 -->
+  <g class="wave-a" fill="#18223a">
+    <rect x="70" y="157" width="90" height="2"/>
+    <rect x="200" y="157" width="120" height="2"/>
+    <rect x="370" y="157" width="100" height="2"/>
+    <rect x="520" y="157" width="130" height="2"/>
+    <rect x="700" y="157" width="110" height="2"/>
+    <rect x="850" y="157" width="90" height="2"/>
+  </g>
+
+  <!-- แนวคลื่นชั้นที่ 2 -->
+  <g class="wave-b" fill="#233252">
+    <rect x="110" y="164" width="44" height="2"/>
+    <rect x="210" y="170" width="58" height="2"/>
+    <rect x="320" y="166" width="48" height="2"/>
+    <rect x="450" y="174" width="64" height="2"/>
+    <rect x="590" y="167" width="52" height="2"/>
+    <rect x="710" y="173" width="58" height="2"/>
+  </g>
+
+  <!-- แสงสะท้อนบนผิวน้ำ -->
+  <g fill="#ffe066">
+    <rect x="115" y="161" width="26" height="2" class="shimmer-1"/>
+    <rect x="155" y="167" width="18" height="2" class="shimmer-2"/>
+    <rect x="128" y="175" width="32" height="2" class="shimmer-1"/>
+    <rect x="175" y="182" width="22" height="2" class="shimmer-2"/>
+    <rect x="235" y="169" width="14" height="2" class="shimmer-1"/>
   </g>
 
   <!-- โขดหินและประภาคาร Pixel Art (ริมซ้าย) -->
@@ -98,7 +140,7 @@
     <!-- หอประภาคาร -->
     <rect x="46" y="102" width="24" height="42" fill="#1c2333"/>
     <rect x="49" y="102" width="18" height="42" fill="#283147"/>
-    <!-- แถบแดง/เข้มสไตล์ประภาคาร -->
+    <!-- แถบเข้มสไตล์ประภาคาร -->
     <rect x="48" y="114" width="20" height="8" fill="#161b29"/>
     <rect x="48" y="130" width="20" height="8" fill="#161b29"/>
     <!-- ช่องหน้าต่างเล็ก -->
