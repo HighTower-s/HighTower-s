@@ -113,6 +113,10 @@ def generate_svg(weeks):
       <stop offset="0%" stop-color="#0b1020"/>
       <stop offset="100%" stop-color="#05070e"/>
     </linearGradient>
+
+    <clipPath id="seaClip">
+      <rect x="0" y="148" width="{width}" height="47" rx="0"/>
+    </clipPath>
   </defs>
 
   <style>
@@ -135,15 +139,16 @@ def generate_svg(weeks):
       50%      {{ opacity: 0.9; }}
     }}
 
-    /* คลื่นทะเลเลื่อนซ้าย-ขวาเบาๆ */
-    @keyframes waveShiftA {{
-      0%, 100% {{ transform: translateX(0px); }}
-      50%      {{ transform: translateX(-18px); }}
+    /* คลื่นทะเลชั้นหลังไหลช้าไปทางซ้าย */
+    @keyframes waveFlowBack {{
+      0%   {{ transform: translateX(0px); }}
+      100% {{ transform: translateX(-120px); }}
     }}
 
-    @keyframes waveShiftB {{
-      0%, 100% {{ transform: translateX(0px); opacity: 0.45; }}
-      50%      {{ transform: translateX(22px); opacity: 0.85; }}
+    /* คลื่นทะเลชั้นหน้าไหลสวนไปทางขวา */
+    @keyframes waveFlowFront {{
+      0%   {{ transform: translateX(-120px); }}
+      100% {{ transform: translateX(0px); }}
     }}
 
     /* แสงสะท้อนวิ่งและสว่างขึ้นตามจังหวะที่ลำแสงกวาดลงมาแตะผิวน้ำ */
@@ -167,8 +172,14 @@ def generate_svg(weeks):
 
     .star-a {{ animation: starTwinkle 3.2s ease-in-out infinite; }}
     .star-b {{ animation: starTwinkle 4.8s ease-in-out infinite 1.2s; }}
-    .wave-a {{ animation: waveShiftA 6s ease-in-out infinite; }}
-    .wave-b {{ animation: waveShiftB 8s ease-in-out infinite; }}
+
+    .wave-back {{
+      animation: waveFlowBack 8s linear infinite;
+    }}
+
+    .wave-front {{
+      animation: waveFlowFront 5.5s linear infinite;
+    }}
 
     .sea-reflect {{
       transform-origin: 260px 168px;
@@ -201,37 +212,41 @@ def generate_svg(weeks):
     <polygon points="{lh_x},{lh_y - 3} {width + 40},{lh_y - 72} {width + 40},{lh_y + 72} {lh_x},{lh_y + 3}" fill="url(#beamGrad)"/>
   </g>
 
-  <!-- ผิวน้ำทะเลด้านล่าง (ขยับได้) -->
-  <rect x="0" y="158" width="{width}" height="37" fill="url(#seaGrad)"/>
+  <!-- พื้นหลังทะเลและคลื่นหลายชั้นแบบไหลต่อเนื่อง -->
+  <g clip-path="url(#seaClip)">
+    <!-- น้ำทะเลฐานลึก -->
+    <rect x="0" y="158" width="{width}" height="37" fill="url(#seaGrad)"/>
 
-  <!-- แนวคลื่นชั้นที่ 1 -->
-  <g class="wave-a" fill="#18223a">
-    <rect x="70" y="157" width="90" height="2"/>
-    <rect x="200" y="157" width="120" height="2"/>
-    <rect x="370" y="157" width="100" height="2"/>
-    <rect x="520" y="157" width="130" height="2"/>
-    <rect x="700" y="157" width="110" height="2"/>
-    <rect x="850" y="157" width="90" height="2"/>
-  </g>
+    <!-- คลื่นชั้นที่ 1 (หลังสุด - สีน้ำเงินเข้มมืด) -->
+    <path class="wave-back" fill="#10182b" d="
+      M 0,162 Q 30,155 60,162 T 120,162 T 180,162 T 240,162 T 300,162 T 360,162
+      T 420,162 T 480,162 T 540,162 T 600,162 T 660,162 T 720,162 T 780,162
+      T 840,162 T 900,162 T 960,162 T 1020,162 T 1080,162 T 1140,162 T 1200,162
+      L 1200,195 L 0,195 Z" />
 
-  <!-- แนวคลื่นชั้นที่ 2 -->
-  <g class="wave-b" fill="#233252">
-    <rect x="110" y="164" width="44" height="2"/>
-    <rect x="210" y="170" width="58" height="2"/>
-    <rect x="320" y="166" width="48" height="2"/>
-    <rect x="450" y="174" width="64" height="2"/>
-    <rect x="590" y="167" width="52" height="2"/>
-    <rect x="710" y="173" width="58" height="2"/>
-  </g>
+    <!-- คลื่นชั้นที่ 2 (กลาง - สีน้ำเงินอมเทา ชัดขึ้น) -->
+    <path class="wave-front" fill="#16223d" d="
+      M 0,170 Q 30,163 60,170 T 120,170 T 180,170 T 240,170 T 300,170 T 360,170
+      T 420,170 T 480,170 T 540,170 T 600,170 T 660,170 T 720,170 T 780,170
+      T 840,170 T 900,170 T 960,170 T 1020,170 T 1080,170 T 1140,170 T 1200,170
+      L 1200,195 L 0,195 Z" />
 
-  <!-- แสงสะท้อนบนผิวน้ำ (ขยับกว้างตามจุดที่ลำแสงตกกระทบ) -->
-  <g class="sea-reflect" fill="#ffe066">
-    <rect x="140" y="159" width="68" height="2" opacity="0.85"/>
-    <rect x="195" y="164" width="90" height="2" opacity="0.7"/>
-    <rect x="260" y="169" width="76" height="2" opacity="0.6"/>
-    <rect x="170" y="175" width="54" height="2" opacity="0.5"/>
-    <rect x="310" y="179" width="64" height="2" opacity="0.45"/>
-    <rect x="240" y="185" width="48" height="2" opacity="0.35"/>
+    <!-- แสงสะท้อนบนผิวน้ำ (ขยับกว้างตามจุดที่ลำแสงตกกระทบ) -->
+    <g class="sea-reflect" fill="#ffe066">
+      <rect x="140" y="159" width="68" height="2" opacity="0.85"/>
+      <rect x="195" y="164" width="90" height="2" opacity="0.7"/>
+      <rect x="260" y="169" width="76" height="2" opacity="0.6"/>
+      <rect x="170" y="175" width="54" height="2" opacity="0.5"/>
+      <rect x="310" y="179" width="64" height="2" opacity="0.45"/>
+      <rect x="240" y="185" width="48" height="2" opacity="0.35"/>
+    </g>
+
+    <!-- คลื่นชั้นที่ 3 (หน้าสุด - มีเส้นขอบฟองคลื่นสีฟ้าจางๆ) -->
+    <path class="wave-back" fill="#0d1426" stroke="#283d66" stroke-width="1.5" d="
+      M 0,179 Q 30,173 60,179 T 120,179 T 180,179 T 240,179 T 300,179 T 360,179
+      T 420,179 T 480,179 T 540,179 T 600,179 T 660,179 T 720,179 T 780,179
+      T 840,179 T 900,179 T 960,179 T 1020,179 T 1080,179 T 1140,179 T 1200,179
+      L 1200,195 L 0,195 Z" />
   </g>
 
   <!-- โขดหินและประภาคาร Pixel Art (ริมซ้าย) -->
