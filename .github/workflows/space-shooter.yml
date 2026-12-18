@@ -2,20 +2,17 @@ name: Space Shooter
 
 on:
   schedule:
-    # รันอัตโนมัติทุกวันเวลา 00:00 UTC (07:00 น. เวลาไทย)
     - cron: "0 0 * * *"
-  workflow_dispatch: # เอาไว้กดรันเองได้ทันที
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Generate Space Shooter SVG
-        uses: czl9707/github-contribution-grid-snake@main # หรือใช้ Action สายยานอวกาศ เช่น Platane/snk / space-shooter
-        # ตัวอย่างด้านล่างนี้เป็นโครงสร้างมาตรฐานสำหรับส่งออกไฟล์ไปยัง branch "output"
+      - name: Generate animation
+        uses: Platane/snk/svg-only@v3
         with:
           github_user_name: ${{ github.repository_owner }}
           outputs: |
