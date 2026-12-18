@@ -11,12 +11,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Generate animation
-        uses: Platane/snk/svg-only@v3
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          github_user_name: ${{ github.repository_owner }}
-          outputs: |
-            dist/space-shooter.svg?palette=github-dark
+          python-version: "3.11"
+
+      - name: Generate Space Shooter Pixel Art SVG
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: python scripts/generate_shooter.py
 
       - name: Push to output branch
         uses: crazy-max/ghaction-github-pages@v3.1.0
