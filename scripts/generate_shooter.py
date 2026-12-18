@@ -77,12 +77,10 @@ def generate_svg(weeks):
             color = COLORS.get(level, "#161b22")
             count = day["contributionCount"]
 
-            # พื้นตารางมืดๆ ตอนแสงยังไม่ส่องผ่าน
             static_rects.append(
                 f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{color}" opacity="0.22"/>'
             )
 
-            # คำนวณมุมจากยอดประภาคารไปยังกล่อง Commit นั้นๆ
             if count > 0:
                 deg = math.degrees(math.atan2(cy - lh_y, cx - lh_x))
                 ratio = (deg - angle_min) / (angle_max - angle_min)
@@ -114,6 +112,17 @@ def generate_svg(weeks):
       <stop offset="100%" stop-color="#05070e"/>
     </linearGradient>
 
+    <!-- Gradient ฟุ้งสำหรับแสงสะท้อนบนผิวน้ำ -->
+    <radialGradient id="seaReflectGrad" cx="50%" cy="20%" r="60%">
+      <stop offset="0%" stop-color="#fff2a8" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#ffd54f" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+
     <clipPath id="seaClip">
       <rect x="0" y="148" width="{width}" height="47" rx="0"/>
     </clipPath>
@@ -122,13 +131,11 @@ def generate_svg(weeks):
   <style>
     .bg {{ fill: #070912; }}
 
-    /* ลำแสงประภาคารหมุนกวาดขึ้น-ลง */
     @keyframes sweep {{
       0%, 100% {{ transform: rotate({angle_min}deg); }}
       50%      {{ transform: rotate({angle_max}deg); }}
     }}
 
-    /* กล่อง Commit เรืองแสงสว่างวาบตอนลำแสงกวาดผ่าน */
     @keyframes glowCommit {{
       0%, 12%   {{ opacity: 1; filter: brightness(1.6); }}
       28%, 100% {{ opacity: 0; }}
@@ -139,25 +146,27 @@ def generate_svg(weeks):
       50%      {{ opacity: 0.9; }}
     }}
 
-    /* คลื่นทะเลชั้นหลังไหลช้าไปทางซ้าย */
     @keyframes waveFlowBack {{
       0%   {{ transform: translateX(0px); }}
       100% {{ transform: translateX(-120px); }}
     }}
 
-    /* คลื่นทะเลชั้นหน้าไหลสวนไปทางขวา */
     @keyframes waveFlowFront {{
       0%   {{ transform: translateX(-120px); }}
       100% {{ transform: translateX(0px); }}
     }}
 
-    /* แสงสะท้อนวิ่งและสว่างขึ้นตามจังหวะที่ลำแสงกวาดลงมาแตะผิวน้ำ */
-    @keyframes seaReflect {{
-      0%, 22%   {{ opacity: 0; transform: translateX(-60px) scaleX(0.6); }}
-      40%       {{ opacity: 0.7; transform: translateX(0px) scaleX(1.0); }}
-      50%       {{ opacity: 0.95; transform: translateX(120px) scaleX(1.4); }}
-      60%       {{ opacity: 0.65; transform: translateX(20px) scaleX(1.0); }}
-      78%, 100% {{ opacity: 0; transform: translateX(-60px) scaleX(0.6); }}
+    /* แสงสะท้อนบนผิวน้ำค่อยๆ เฟดนุ่มๆ ตรงจังหวะลำแสงก้มลงแตะทะเล */
+    @keyframes seaGlowFade {{
+      0%, 20%   {{ opacity: 0; }}
+      42%, 58%  {{ opacity: 0.9; }}
+      80%, 100% {{ opacity: 0; }}
+    }}
+
+    /* ระลอกแสงสีทองเล็กๆ เลื่อนไปกับผิวน้ำเบาๆ */
+    @keyframes rippleDrift {{
+      0%, 100% {{ transform: translateX(0px); }}
+      50%      {{ transform: translateX(18px); }}
     }}
 
     .beam {{
@@ -173,17 +182,15 @@ def generate_svg(weeks):
     .star-a {{ animation: starTwinkle 3.2s ease-in-out infinite; }}
     .star-b {{ animation: starTwinkle 4.8s ease-in-out infinite 1.2s; }}
 
-    .wave-back {{
-      animation: waveFlowBack 8s linear infinite;
+    .wave-back {{ animation: waveFlowBack 8s linear infinite; }}
+    .wave-front {{ animation: waveFlowFront 5.5s linear infinite; }}
+
+    .sea-glow {{
+      animation: seaGlowFade {total_duration}s ease-in-out infinite;
     }}
 
-    .wave-front {{
-      animation: waveFlowFront 5.5s linear infinite;
-    }}
-
-    .sea-reflect {{
-      transform-origin: 260px 168px;
-      animation: seaReflect {total_duration}s ease-in-out infinite;
+    .ripple-drift {{
+      animation: rippleDrift 6s ease-in-out infinite;
     }}
   </style>
 
@@ -214,31 +221,31 @@ def generate_svg(weeks):
 
   <!-- พื้นหลังทะเลและคลื่นหลายชั้นแบบไหลต่อเนื่อง -->
   <g clip-path="url(#seaClip)">
-    <!-- น้ำทะเลฐานลึก -->
     <rect x="0" y="158" width="{width}" height="37" fill="url(#seaGrad)"/>
 
-    <!-- คลื่นชั้นที่ 1 (หลังสุด - สีน้ำเงินเข้มมืด) -->
+    <!-- คลื่นชั้นที่ 1 (หลังสุด) -->
     <path class="wave-back" fill="#10182b" d="
       M 0,162 Q 30,155 60,162 T 120,162 T 180,162 T 240,162 T 300,162 T 360,162
       T 420,162 T 480,162 T 540,162 T 600,162 T 660,162 T 720,162 T 780,162
       T 840,162 T 900,162 T 960,162 T 1020,162 T 1080,162 T 1140,162 T 1200,162
       L 1200,195 L 0,195 Z" />
 
-    <!-- คลื่นชั้นที่ 2 (กลาง - สีน้ำเงินอมเทา ชัดขึ้น) -->
+    <!-- คลื่นชั้นที่ 2 (กลาง) -->
     <path class="wave-front" fill="#16223d" d="
       M 0,170 Q 30,163 60,170 T 120,170 T 180,170 T 240,170 T 300,170 T 360,170
       T 420,170 T 480,170 T 540,170 T 600,170 T 660,170 T 720,170 T 780,170
       T 840,170 T 900,170 T 960,170 T 1020,170 T 1080,170 T 1140,170 T 1200,170
       L 1200,195 L 0,195 Z" />
 
-    <!-- แสงสะท้อนบนผิวน้ำ (ขยับกว้างตามจุดที่ลำแสงตกกระทบ) -->
-    <g class="sea-reflect" fill="#ffe066">
-      <rect x="140" y="159" width="68" height="2" opacity="0.85"/>
-      <rect x="195" y="164" width="90" height="2" opacity="0.7"/>
-      <rect x="260" y="169" width="76" height="2" opacity="0.6"/>
-      <rect x="170" y="175" width="54" height="2" opacity="0.5"/>
-      <rect x="310" y="179" width="64" height="2" opacity="0.45"/>
-      <rect x="240" y="185" width="48" height="2" opacity="0.35"/>
+    <!-- แสงสะท้อนบนผิวน้ำแบบฟุ้งนุ่มนวล -->
+    <g class="sea-glow">
+      <ellipse cx="320" cy="172" rx="220" ry="20" fill="url(#seaReflectGrad)" filter="url(#softGlow)"/>
+      <g class="ripple-drift" fill="#ffe066" opacity="0.45">
+        <rect x="190" y="164" width="60" height="1.5" rx="1"/>
+        <rect x="275" y="169" width="85" height="1.5" rx="1"/>
+        <rect x="230" y="175" width="70" height="1.5" rx="1"/>
+        <rect x="330" y="180" width="55" height="1.5" rx="1"/>
+      </g>
     </g>
 
     <!-- คลื่นชั้นที่ 3 (หน้าสุด - มีเส้นขอบฟองคลื่นสีฟ้าจางๆ) -->
@@ -251,27 +258,19 @@ def generate_svg(weeks):
 
   <!-- โขดหินและประภาคาร Pixel Art (ริมซ้าย) -->
   <g>
-    <!-- โขดหินมืด -->
     <polygon points="0,195 0,152 28,144 62,140 88,154 106,195" fill="#0b0d14"/>
     <rect x="28" y="144" width="34" height="3" fill="#182032"/>
 
-    <!-- หอประภาคาร -->
     <rect x="46" y="92" width="24" height="52" fill="#1c2333"/>
     <rect x="49" y="92" width="18" height="52" fill="#283147"/>
-    <!-- แถบเข้มสไตล์ประภาคาร -->
     <rect x="48" y="106" width="20" height="8" fill="#161b29"/>
     <rect x="48" y="124" width="20" height="8" fill="#161b29"/>
-    <!-- ช่องหน้าต่างเล็ก -->
     <rect x="56" y="115" width="4" height="6" fill="#0b0d14"/>
 
-    <!-- ระเบียงและโคมไฟ -->
     <rect x="43" y="89" width="30" height="3" fill="#121622"/>
     <rect x="49" y="78" width="18" height="11" fill="#121622"/>
-    <!-- แสงฟุ้งรอบโคมไฟ -->
     <circle cx="{lh_x}" cy="{lh_y}" r="18" fill="url(#lampGlow)"/>
-    <!-- แกนไฟ -->
     <rect x="53" y="80" width="10" height="8" fill="#fff3bf"/>
-    <!-- โดมยอดประภาคาร -->
     <polygon points="48,78 58,66 68,78" fill="#121622"/>
     <rect x="57" y="61" width="2" height="5" fill="#5b6782"/>
   </g>
