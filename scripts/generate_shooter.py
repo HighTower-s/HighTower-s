@@ -1,36 +1,27 @@
 import os
 import json
-import random
 import urllib.request
 
-USERNAME = os.environ.get("GITHUB_REPOSITORY_OWNER", "HighTower-s")
-TOKEN = os.environ.get("GITHUB_TOKEN", "")
-OUT_PATH = "dist/space-shooter.svg"
+USERNAME = os.environ.get("GH_USERNAME", "HighTower-s")
+TOKEN = os.environ.get("GITHUB_TOKEN")
 
-# =========================
-# ปรับความเร็วได้ที่ 2 ค่านี้
-# =========================
-SHOT_INTERVAL = 0.22   # เวลาต่อ 1 เป้าหมาย (ยิ่งน้อยยิ่งเร็ว)
-FALL_DURATION = 0.48   # เวลาที่กล่องใช้ร่วงลงมา (ยิ่งน้อยยิ่งตกเร็ว)
-
-BG_COLOR = "#0d1117"
-GRID_EMPTY = "#161b22"
-METEOR_COLORS = {
-    1: "#0e4429",
-    2: "#006d32",
-    3: "#26a641",
-    4: "#39d353",
+COLORS = {
+    "NONE": "#161b22",
+    "FIRST_QUARTILE": "#0e4429",
+    "SECOND_QUARTILE": "#006d32",
+    "THIRD_QUARTILE": "#26a641",
+    "FOURTH_QUARTILE": "#39d353",
 }
-
 
 def fetch_contributions(username, token):
     query = """
-    query($login: String!) {
-      user(login: $login) {
+    query($userName:String!) {
+      user(login: $userName){
         contributionsCollection {
           contributionCalendar {
             weeks {
               contributionDays {
+                contributionCount
                 contributionLevel
               }
             }
@@ -39,243 +30,255 @@ def fetch_contributions(username, token):
       }
     }
     """
-    level_map = {
-        "NONE": 0,
-        "FIRST_QUARTILE": 1,
-        "SECOND_QUARTILE": 2,
-        "THIRD_QUARTILE": 3,
-        "FOURTH_QUARTILE": 4,
-    }
+    payload = json.dumps({"query": query, "variables": {"userName": username}}).encode("utf-8")
     req = urllib.request.Request(
         "https://api.github.com/graphql",
-        data=json.dumps({"query": query, "variables": {"login": username}}).encode("utf-8"),
+        data=payload,
         headers={
             "Authorization": f"bearer {token}",
             "Content-Type": "application/json",
-            "User-Agent": "space-shooter-generator",
+            "User-Agent": "contribution-shooter-bot",
         },
+        method="POST",
     )
     with urllib.request.urlopen(req) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    weeks = data["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
-    grid = []
-    for w in weeks:
-        col = [level_map.get(d["contributionLevel"], 0) for d in w["contributionDays"]]
-        grid.append(col)
-    return grid
+    return data["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
 
-
-def clamp_kt(val):
-    return max(0.0, min(1.0, val))
-
-
-def build_svg(grid):
+def generate_svg(weeks):
     cell = 11
     gap = 3
     step = cell + gap
-    cols = len(grid)
-    rows = 7
-    pad_x = 28
-    pad_top = 24
-    drop_zone = 90   # พื้นที่ให้กล่องร่วงลงมา
-    ship_y_offset = 34
+    start_x = 24
+    start_y = 20
+    num_weeks = len(weeks)
+    width = start_x * 2 + num_weeks * step
+    height = 250
+    ship_y = 208
 
-    width = pad_x * 2 + cols * step
-    height = pad_top + rows * step + drop_zone + ship_y_offset
-    ship_y = height - 24
-
-    # รวบรวมกล่องทั้งหมดที่มี Contribution แล้วสุ่มลำดับการตก
+    static_rects = []
     targets = []
-    for c in range(cols):
-        for r in range(rows):
-            if r < len(grid[c]) and grid[c][r] > 0:
-                targets.append((c, r, grid[c][r]))
 
-    if not targets:
-        targets = [(cols // 2, 3, 2)]
+    for w_idx, week in enumerate(weeks):
+        for d_idx, day in enumerate(week["contributionDays"]):
+            x = start_x + w_idx * step
+            y = start_y + d_idx * step
+            level = day["contributionLevel"]
+            color = COLORS.get(level, "#161b22")
+            count = day["contributionCount"]
 
-    rng = random.Random(42)
-    rng.shuffle(targets)
-
-    lead_in = 0.6
-    total_dur = round(lead_in + len(targets) * SHOT_INTERVAL + 1.2, 2)
-
-    # พื้นหลังดาว Pixel
-    stars = []
-    for i in range(55):
-        sx = (i * 97 + 19) % width
-        sy = (i * 61 + 11) % height
-        ss = 2 if i % 6 == 0 else 1
-        op = "0.55" if i % 3 == 0 else "0.22"
-        stars.append(
-            f'<rect x="{sx}" y="{sy}" width="{ss}" height="{ss}" fill="#e6edf3" opacity="{op}"/>'
-        )
-
-    # ตารางช่องว่างพื้นหลัง
-    grid_bg = []
-    for c in range(cols):
-        for r in range(rows):
-            x = pad_x + c * step
-            y = pad_top + r * step
-            grid_bg.append(
-                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{GRID_EMPTY}" opacity="0.7"/>'
+            # พื้นตารางด้านบน
+            static_rects.append(
+                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="#161b22"/>'
             )
 
-    meteors_svg = []
-    lasers_svg = []
-    explosions_svg = []
+            if count > 0:
+                targets.append({
+                    "x": x,
+                    "y": y,
+                    "cx": x + cell / 2,
+                    "color": color,
+                    "w_idx": w_idx,
+                    "d_idx": d_idx,
+                })
 
-    # สร้าง Keyframes การเคลื่อนที่ของยาน: บินไป -> หยุดนิ่งใต้เป้าหมาย -> ยิง -> บินต่อ
-    ship_pos = []
-    ship_kt = []
+    # จัดลำดับจากซ้ายไปขวา เพื่อให้ยานบินไปหยุดยิงทีละคอลัมน์ได้สมจริง
+    # ถ้ามีกล่องเยอะเกินไป จะสุ่มเลือกมาเป็นกลุ่มตัวแทนไม่เกิน 18 กล่องต่อรอบ เพื่อให้จังหวะเร็วและคม
+    if len(targets) > 18:
+        step_pick = len(targets) / 18.0
+        selected = [targets[int(i * step_pick)] for i in range(18)]
+    else:
+        selected = targets
 
-    start_x = pad_x + targets[0][0] * step + cell // 2
-    ship_pos.append(f"{start_x},{ship_y}")
-    ship_kt.append(0.0)
+    # เวลาทั้งหมดต่อ 1 รอบ (วินาที) — เร็วขึ้นและกระชับ
+    total_duration = 12.0
+    n = max(len(selected), 1)
+    slot = 100.0 / n  # % ของเวลาต่อ 1 เป้าหมาย
 
-    last_kt = 0.0
-    reset_t = clamp_kt((total_dur - 0.5) / total_dur)
+    # สร้าง keyframes สำหรับยานอวกาศ: บินไปหยุดข้างใต้ -> ยิง -> บินไปตัวถัดไป
+    ship_kf = []
+    fall_elements = []
+    bullet_elements = []
+    boom_elements = []
+    extra_css = []
 
-    for idx, (c, r, lvl) in enumerate(targets):
-        tx = pad_x + c * step + cell // 2
-        start_y = pad_top + r * step
-        # จุดที่กล่องถูกยิงระเบิดกลางอากาศ
-        hit_y = ship_y - rng.randint(42, 74)
+    for i, t in enumerate(selected):
+        t_start = i * slot
+        t_arrive = t_start + slot * 0.40   # บินมาถึงใต้กล่อง
+        t_hold = t_start + slot * 0.85     # หยุดนิ่งใต้กล่องแล้วยิง
+        t_end = (i + 1) * slot
 
-        slot_start = lead_in + idx * SHOT_INTERVAL
-        t_arrive = slot_start + SHOT_INTERVAL * 0.45   # บินไปถึงและหยุด
-        t_fire = t_arrive + 0.015                       # เริ่มยิงเลเซอร์
-        t_hit = slot_start + SHOT_INTERVAL * 0.80       # เลเซอร์โดนกล่อง
-        t_hold_end = slot_start + SHOT_INTERVAL * 0.96  # หยุดนิ่งจนยิงจบค่อยบินต่อ
+        # ตำแหน่งยาน (กึ่งกลางกล่อง)
+        ship_kf.append(f"{t_start:.2f}% {{ transform: translateX({t['cx']:.1f}px); }}")
+        ship_kf.append(f"{t_arrive:.2f}%, {t_hold:.2f}% {{ transform: translateX({t['cx']:.1f}px); }}")
 
-        # กล่องเริ่มร่วงก่อนโดนยิงตาม FALL_DURATION
-        t_drop_start = max(0.05, t_hit - FALL_DURATION)
+        # ระยะร่วงของกล่อง (ร่วงลงมาเร็วๆ มาชนกับกระสุนแถวๆ y=148)
+        hit_y = 148
+        fall_dist = hit_y - t["y"]
 
-        kt_arrive = clamp_kt(t_arrive / total_dur)
-        kt_hold_end = clamp_kt(t_hold_end / total_dur)
+        # CSS เฉพาะของแต่ละกล่อง
+        cls_box = f"b{i}"
+        cls_bul = f"l{i}"
+        cls_bom = f"e{i}"
 
-        if kt_arrive > last_kt + 0.0005:
-            ship_pos.append(f"{tx},{ship_y}")
-            ship_kt.append(kt_arrive)
-            last_kt = kt_arrive
-        if kt_hold_end > last_kt + 0.0005:
-            ship_pos.append(f"{tx},{ship_y}")
-            ship_kt.append(kt_hold_end)
-            last_kt = kt_hold_end
+        # กล่องเริ่มร่วงก่อนยานมาถึงเล็กน้อย แล้วร่วงเร็วมาโดนยิงตอนยานหยุด
+        p_drop_start = max(t_start, t_arrive - slot * 0.15)
+        p_hit = t_arrive + slot * 0.25
 
-        kt_drop_s = clamp_kt(t_drop_start / total_dur)
-        kt_hit = clamp_kt(t_hit / total_dur)
-        kt_hit_after = clamp_kt((t_hit + 0.01) / total_dur)
-        kt_fire = clamp_kt(t_fire / total_dur)
-        kt_fire_end = clamp_kt((t_hit + 0.03) / total_dur)
-        kt_exp_end = clamp_kt((t_hit + 0.14) / total_dur)
+        extra_css.append(f"""
+        @keyframes fall_{i} {{
+          0%, {p_drop_start:.2f}% {{ transform: translateY(0); opacity: 1; }}
+          {p_hit:.2f}% {{ transform: translateY({fall_dist:.1f}px); opacity: 1; }}
+          {p_hit + 0.5:.2f}%, {min(t_end + 15, 99):.2f}% {{ transform: translateY({fall_dist:.1f}px); opacity: 0; }}
+          100% {{ transform: translateY(0); opacity: 1; }}
+        }}
+        .{cls_box} {{
+          animation: fall_{i} {total_duration}s linear infinite;
+        }}
+        @keyframes shoot_{i} {{
+          0%, {t_arrive:.2f}% {{ transform: translateY(0); opacity: 0; }}
+          {t_arrive + 0.3:.2f}% {{ opacity: 1; }}
+          {p_hit:.2f}% {{ transform: translateY(-{ship_y - hit_y - 14:.1f}px); opacity: 1; }}
+          {p_hit + 0.5:.2f}%, 100% {{ transform: translateY(-{ship_y - hit_y - 14:.1f}px); opacity: 0; }}
+        }}
+        .{cls_bul} {{
+          animation: shoot_{i} {total_duration}s linear infinite;
+          opacity: 0;
+        }}
+        @keyframes boom_{i} {{
+          0%, {p_hit - 0.1:.2f}% {{ opacity: 0; transform: scale(0.4); }}
+          {p_hit + 0.4:.2f}% {{ opacity: 1; transform: scale(1.2); }}
+          {p_hit + 4.0:.2f}%, 100% {{ opacity: 0; transform: scale(1.8); }}
+        }}
+        .{cls_bom} {{
+          transform-origin: {t['cx']:.1f}px {hit_y + cell / 2:.1f}px;
+          animation: boom_{i} {total_duration}s ease-out infinite;
+          opacity: 0;
+        }}
+        """)
 
-        color = METEOR_COLORS[lvl]
-        mx = pad_x + c * step
+        fall_elements.append(
+            f'<rect x="{t["x"]}" y="{t["y"]}" width="{cell}" height="{cell}" rx="2" fill="{t["color"]}" class="{cls_box}"/>'
+        )
+        # กระสุนเลเซอร์คู่ สีแดง-เหลือง
+        bullet_elements.append(
+            f'<g class="{cls_bul}">'
+            f'<rect x="{t["cx"] - 4:.1f}" y="{ship_y - 18}" width="2" height="10" fill="#ff7b72"/>'
+            f'<rect x="{t["cx"] + 2:.1f}" y="{ship_y - 18}" width="2" height="10" fill="#ff7b72"/>'
+            f'<rect x="{t["cx"] - 1:.1f}" y="{ship_y - 20}" width="2" height="12" fill="#ffa657"/>'
+            f'</g>'
+        )
+        # เอฟเฟกต์ระเบิดพิกเซลตอนโดนยิง
+        bx, by = t["cx"], hit_y + cell / 2
+        boom_elements.append(
+            f'<g class="{cls_bom}">'
+            f'<rect x="{bx - 8:.1f}" y="{by - 8:.1f}" width="3" height="3" fill="{t["color"]}"/>'
+            f'<rect x="{bx + 5:.1f}" y="{by - 7:.1f}" width="3" height="3" fill="#ffa657"/>'
+            f'<rect x="{bx - 7:.1f}" y="{by + 5:.1f}" width="3" height="3" fill="#ffa657"/>'
+            f'<rect x="{bx + 6:.1f}" y="{by + 4:.1f}" width="3" height="3" fill="{t["color"]}"/>'
+            f'<rect x="{bx - 2:.1f}" y="{by - 2:.1f}" width="4" height="4" fill="#ffffff"/>'
+            f'</g>'
+        )
 
-        # กล่อง/อุกกาบาตที่ร่วงลงมาจากตำแหน่งจริงในกราฟ
-        meteors_svg.append(f'''
-        <g>
-          <animateTransform attributeName="transform" type="translate"
-            values="0,0;0,0;0,{hit_y - start_y};0,{hit_y - start_y};0,0"
-            keyTimes="0;{kt_drop_s:.5f};{kt_hit:.5f};{reset_t:.5f};1"
-            dur="{total_dur}s" repeatCount="indefinite"/>
-          <animate attributeName="opacity"
-            values="1;1;0;0;1"
-            keyTimes="0;{kt_hit:.5f};{kt_hit_after:.5f};{reset_t:.5f};1"
-            dur="{total_dur}s" repeatCount="indefinite"/>
-          <rect x="{mx}" y="{start_y}" width="{cell}" height="{cell}" rx="2" fill="{color}"/>
-          <rect x="{mx+2}" y="{start_y+2}" width="3" height="3" fill="#ffffff" opacity="0.28"/>
-        </g>''')
+    # ปิดลูปให้ยานกลับจุดเริ่มต้น smoothly
+    if selected:
+        ship_kf.append(f"100% {{ transform: translateX({selected[0]['cx']:.1f}px); }}")
+    else:
+        ship_kf.append(f"0%, 100% {{ transform: translateX({width / 2:.1f}px); }}")
 
-        # ลำแสงเลเซอร์คู่ (สีฟ้า + แกนขาว)
-        laser_top = hit_y + cell // 2
-        laser_h = max(4, (ship_y - 16) - laser_top)
-        lasers_svg.append(f'''
-        <g opacity="0">
-          <rect x="{tx-2}" y="{laser_top}" width="4" height="{laser_h}" fill="#38bdf8" opacity="0.75"/>
-          <rect x="{tx-1}" y="{laser_top}" width="2" height="{laser_h}" fill="#ffffff"/>
-          <animate attributeName="opacity"
-            values="0;0;1;1;0;0"
-            keyTimes="0;{max(0, kt_fire-0.001):.5f};{kt_fire:.5f};{kt_hit:.5f};{kt_fire_end:.5f};1"
-            dur="{total_dur}s" repeatCount="indefinite"/>
-        </g>''')
+    svg = f"""<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .bg {{ fill: #0d1117; }}
 
-        # ระเบิด Pixel 8 ทิศทาง
-        cx = tx
-        cy = hit_y + cell // 2
-        explosions_svg.append(f'''
-        <g opacity="0">
-          <rect x="{cx-7}" y="{cy-7}" width="3" height="3" fill="#fde047"/>
-          <rect x="{cx+4}" y="{cy-7}" width="3" height="3" fill="#fb923c"/>
-          <rect x="{cx-7}" y="{cy+4}" width="3" height="3" fill="#fb923c"/>
-          <rect x="{cx+4}" y="{cy+4}" width="3" height="3" fill="#fde047"/>
-          <rect x="{cx-2}" y="{cy-9}" width="4" height="3" fill="#ef4444"/>
-          <rect x="{cx-2}" y="{cy+6}" width="4" height="3" fill="#ef4444"/>
-          <rect x="{cx-10}" y="{cy-1}" width="3" height="3" fill="#ffffff"/>
-          <rect x="{cx+7}" y="{cy-1}" width="3" height="3" fill="#ffffff"/>
-          <animate attributeName="opacity"
-            values="0;0;1;0;0"
-            keyTimes="0;{max(0, kt_hit-0.001):.5f};{kt_hit:.5f};{kt_exp_end:.5f};1"
-            dur="{total_dur}s" repeatCount="indefinite"/>
-        </g>''')
+    @keyframes shipMove {{
+      {" ".join(ship_kf)}
+    }}
 
-    if ship_kt[-1] < 1.0:
-        ship_pos.append(f"{start_x},{ship_y}")
-        ship_kt.append(1.0)
+    @keyframes thruster {{
+      0%, 100% {{ opacity: 1; transform: scaleY(1); }}
+      50% {{ opacity: 0.6; transform: scaleY(1.4); }}
+    }}
 
-    # ยานอวกาศ Pixel Art แบบละเอียด (กว้าง ~32px)
-    ship_svg = f'''
-    <g transform="translate({start_x}, {ship_y})">
-      <animateTransform attributeName="transform" type="translate"
-        values="{";".join(ship_pos)}"
-        keyTimes="{";".join(f"{k:.5f}" for k in ship_kt)}"
-        dur="{total_dur}s" repeatCount="indefinite"/>
-      <!-- ปลายจมูก + ลำตัวหลัก -->
-      <rect x="-2" y="-18" width="4" height="4" fill="#f8fafc"/>
-      <rect x="-4" y="-14" width="8" height="4" fill="#e2e8f0"/>
-      <rect x="-6" y="-10" width="12" height="6" fill="#cbd5e1"/>
-      <rect x="-6" y="-4" width="12" height="6" fill="#94a3b8"/>
-      <!-- ห้องนักบิน (Cockpit) -->
-      <rect x="-2" y="-10" width="4" height="6" fill="#38bdf8"/>
-      <rect x="-2" y="-10" width="2" height="3" fill="#e0f2fe"/>
-      <!-- ปีกซ้าย-ขวา -->
-      <rect x="-10" y="-6" width="4" height="10" fill="#64748b"/>
-      <rect x="6" y="-6" width="4" height="10" fill="#64748b"/>
-      <rect x="-14" y="-2" width="4" height="8" fill="#475569"/>
-      <rect x="10" y="-2" width="4" height="8" fill="#475569"/>
-      <!-- ปืนปีก + ลายแดง -->
-      <rect x="-14" y="-8" width="2" height="6" fill="#cbd5e1"/>
-      <rect x="12" y="-8" width="2" height="6" fill="#cbd5e1"/>
-      <rect x="-16" y="0" width="2" height="6" fill="#ef4444"/>
-      <rect x="14" y="0" width="2" height="6" fill="#ef4444"/>
-      <rect x="-10" y="2" width="4" height="2" fill="#ef4444"/>
-      <rect x="6" y="2" width="4" height="2" fill="#ef4444"/>
-      <!-- ไอพ่นคู่กระพริบ -->
-      <g>
-        <rect x="-6" y="2" width="4" height="6" fill="#f97316"/>
-        <rect x="2" y="2" width="4" height="6" fill="#f97316"/>
-        <rect x="-5" y="4" width="2" height="6" fill="#fde047"/>
-        <rect x="3" y="4" width="2" height="6" fill="#fde047"/>
-        <animate attributeName="opacity" values="1;0.65;1" dur="0.16s" repeatCount="indefinite"/>
+    .ship {{
+      animation: shipMove {total_duration}s ease-in-out infinite;
+    }}
+
+    .flame {{
+      transform-origin: 0px 10px;
+      animation: thruster 0.18s linear infinite;
+    }}
+
+    {"".join(extra_css)}
+  </style>
+
+  <rect width="{width}" height="{height}" rx="8" class="bg"/>
+
+  <!-- ตารางฐาน -->
+  <g>
+    {"".join(static_rects)}
+  </g>
+
+  <!-- กระสุนเลเซอร์ -->
+  <g>
+    {"".join(bullet_elements)}
+  </g>
+
+  <!-- กล่อง Commit ที่ร่วงลงมา -->
+  <g>
+    {"".join(fall_elements)}
+  </g>
+
+  <!-- เอฟเฟกต์ระเบิด -->
+  <g>
+    {"".join(boom_elements)}
+  </g>
+
+  <!-- ยานอวกาศ Pixel Art (ใหญ่ขึ้น คมชัด มีปืนคู่ ปีก และไฟไอพ่น) -->
+  <g class="ship">
+    <g transform="translate(0, {ship_y})">
+      <!-- ไฟไอพ่น -->
+      <g class="flame">
+        <rect x="-6" y="10" width="4" height="6" fill="#ff7b72"/>
+        <rect x="-5" y="16" width="2" height="4" fill="#ffa657"/>
+        <rect x="2" y="10" width="4" height="6" fill="#ff7b72"/>
+        <rect x="3" y="16" width="2" height="4" fill="#ffa657"/>
       </g>
-    </g>'''
 
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
-  <rect width="{width}" height="{height}" rx="8" fill="{BG_COLOR}"/>
-  {"".join(stars)}
-  {"".join(grid_bg)}
-  {"".join(meteors_svg)}
-  {"".join(lasers_svg)}
-  {"".join(explosions_svg)}
-  {ship_svg}
-</svg>'''
+      <!-- ปีกนอกซ้าย-ขวา -->
+      <rect x="-15" y="2" width="3" height="8" fill="#1f6feb"/>
+      <rect x="12" y="2" width="3" height="8" fill="#1f6feb"/>
+      <rect x="-12" y="-2" width="3" height="10" fill="#58a6ff"/>
+      <rect x="9" y="-2" width="3" height="10" fill="#58a6ff"/>
 
+      <!-- ปลายปืนคู่ -->
+      <rect x="-15" y="-4" width="3" height="6" fill="#ff7b72"/>
+      <rect x="12" y="-4" width="3" height="6" fill="#ff7b72"/>
+
+      <!-- ลำตัวหลัก -->
+      <rect x="-9" y="-6" width="18" height="14" fill="#e6edf3"/>
+      <rect x="-6" y="-12" width="12" height="6" fill="#e6edf3"/>
+      <rect x="-3" y="-16" width="6" height="4" fill="#e6edf3"/>
+      <rect x="-1.5" y="-19" width="3" height="3" fill="#ff7b72"/>
+
+      <!-- แถบสีน้ำเงินตกแต่ง -->
+      <rect x="-9" y="2" width="18" height="4" fill="#1f6feb"/>
+      <rect x="-3" y="6" width="6" height="4" fill="#58a6ff"/>
+
+      <!-- ห้องนักบิน (Cockpit) -->
+      <rect x="-3" y="-9" width="6" height="7" fill="#58a6ff"/>
+      <rect x="-2" y="-8" width="2" height="3" fill="#a5d6ff"/>
+    </g>
+  </g>
+</svg>
+"""
+    return svg
 
 if __name__ == "__main__":
+    if not TOKEN:
+        raise ValueError("Missing GITHUB_TOKEN environment variable")
+    weeks = fetch_contributions(USERNAME, TOKEN)
+    svg_content = generate_svg(weeks)
     os.makedirs("dist", exist_ok=True)
-    grid = fetch_contributions(USERNAME, TOKEN)
-    svg_content = build_svg(grid)
-    with open(OUT_PATH, "w", encoding="utf-8") as f:
+    with open("dist/contribution-shooter.svg", "w", encoding="utf-8") as f:
         f.write(svg_content)
-    print(f"Generated {OUT_PATH} for {USERNAME}")
+    print("Generated dist/contribution-shooter.svg successfully.")
